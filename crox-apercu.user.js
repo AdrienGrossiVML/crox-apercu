@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CROX Aperçu
 // @namespace    https://adriengrossivml.github.io/crox-apercu/
-// @version      1.0.3
+// @version      1.0.4
 // @description  Voir sur le vrai site les changements validés par l'UX dans CROX : un bouton dans la page du développeur pose tout, sur toutes les pages, même après un rechargement. Rien n'est envoyé nulle part ; seul ton navigateur change.
 // @author       CROX (VML Paris)
 // @match        *://*/*
@@ -2216,14 +2216,45 @@ function croxApercuMatches(route) {
   url.searchParams.forEach(function (value, key) { if (here.get(key) !== value) { ok = false; } });
   return ok;
 }
+var CROX_APERCU_URLS = ['href', 'src', 'srcset', 'action', 'formaction', 'poster', 'data', 'xlink:href', 'background', 'ping', 'cite', 'imagesrcset'];
+function croxApercuSur(value) {
+  var v = String(value == null ? '' : value).trim();
+  if (!v || v.charAt(0) === '#' || /^data:(image|font)\//i.test(v) || /^(tel|mailto):/i.test(v)) { return true; }
+  var url;
+  try { url = new URL(v, location.href); } catch (_error) { return false; }
+  return url.origin === location.origin && /^https?:$/.test(url.protocol);
+}
+function croxApercuCssOk(css) {
+  var text = String(css || '');
+  var urls = (text.match(/url\(\s*(['"]?)[^)]*?\1\s*\)/gi) || []).map(function (u) { return u.replace(/^url\(\s*['"]?|['"]?\s*\)$/gi, ''); });
+  var imports = (text.match(/@import\s+(['"])[^'"]*\1/gi) || []).map(function (u) { return u.replace(/^@import\s+['"]|['"]$/gi, ''); });
+  return urls.concat(imports).every(croxApercuSur);
+}
+function croxApercuAttrOk(name, value) {
+  var n = String(name || '').toLowerCase();
+  if (n === 'style') { return croxApercuCssOk(value); }
+  if (CROX_APERCU_URLS.indexOf(n) === -1) { return true; }
+  if (/srcset$/.test(n)) { return String(value || '').split(',').every(function (p) { return croxApercuSur(p.trim().split(/\s+/)[0]); }); }
+  return croxApercuSur(value);
+}
+function croxApercuNoeudOk(node) {
+  if (node.nodeType !== 1) { return true; }
+  var all = [node].concat(Array.prototype.slice.call(node.querySelectorAll('*')));
+  return all.every(function (el) {
+    if (el.tagName === 'STYLE' && !croxApercuCssOk(el.textContent)) { return false; }
+    return Array.prototype.every.call(el.attributes, function (a) { return croxApercuAttrOk(a.name, a.value); });
+  });
+}
 function croxApercuNodes(html, id) {
   var nodes = Array.prototype.slice.call(self.croxClaudeFiltre.html(html).childNodes);
+  if (!nodes.every(croxApercuNoeudOk)) { throw new Error('adresse vers un autre site'); }
   nodes.forEach(function (node) { if (node.nodeType === 1) { node.setAttribute('data-crox-apercu', id); } });
   return nodes;
 }
 var CROX_APERCU_ACTIONS = null;
 function croxApercuOp(lot, op, undo) {
   if (!op || !CROX_APERCU_ACTIONS[op.action]) { return 'refus'; }
+  if (op.action === 'attribut' && !croxApercuAttrOk(op.nom, op.valeur)) { return 'refus'; }
   var el;
   try { el = document.querySelector(op.selecteur); } catch (_error) { el = null; }
   if (!el) { return 'absent'; }
@@ -2259,7 +2290,9 @@ function croxApercuPoseLot(item) {
   var lot = item.lot;
   var entry = { lot: lot, undo: [], style: null, manque: [], refus: Number(lot.nonRejoue) > 0 && item.ici ? Number(lot.nonRejoue) : 0 };
   var ancien = !(lot.dom || []).some(function (op) { return op && op.commun === true; });
-  if (lot.css && (item.ici || lot.cssCommun === true || ancien)) {
+  var cssVoulu = lot.css && (item.ici || lot.cssCommun === true || ancien);
+  if (cssVoulu && !croxApercuCssOk(lot.css)) { entry.refus += 1; cssVoulu = false; }
+  if (cssVoulu) {
     entry.style = document.createElement('style');
     entry.style.setAttribute('data-crox-apercu-style', lot.id);
     entry.style.textContent = String(lot.css);

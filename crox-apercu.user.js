@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CROX Aperçu
 // @namespace    https://adriengrossivml.github.io/crox-apercu/
-// @version      1.0.3
+// @version      1.0.5
 // @description  Lecteur retiré le temps d'une correction. Cette version ne fait rien, sur aucun site.
 // @author       CROX (VML Paris)
 // @match        https://adriengrossivml.github.io/crox-apercu/*

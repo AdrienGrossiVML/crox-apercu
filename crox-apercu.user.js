@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CROX Aperçu
 // @namespace    https://adriengrossivml.github.io/crox-apercu/
-// @version      1.0.0
+// @version      1.0.1
 // @description  Voir sur le vrai site les changements validés par l'UX dans CROX : un bouton dans la page du développeur pose tout, sur toutes les pages, même après un rechargement. Rien n'est envoyé nulle part ; seul ton navigateur change.
 // @author       CROX (VML Paris)
 // @match        *://*/*
@@ -2708,14 +2708,15 @@ function croxApercuImport() {
   GM_setValue(croxApercuKey(), data);
   try { sessionStorage.removeItem(CROX_APERCU.MODE); } catch (_error) { /* stockage indisponible */ }
 }
-// La route d une proposition vise la page : même chemin, et ses paramètres présents (une page nouvelle vit sur son gabarit,
-// /gabarit?crox-page=nom).
+// La route d une proposition vise la page : même chemin, et ses paramètres présents. Une page nouvelle vit sur son gabarit
+// (/gabarit?crox-page=nom) : là, seuls ses propres lots se posent, pas ceux du gabarit (vrai Scutum, 03/12).
 function croxApercuMatches(route) {
   var url;
   try { url = new URL(String(route || '/'), location.origin); } catch (_error) { return false; }
   var clean = function (p) { return p.length > 1 ? p.replace(/\/+$/, '') : p; };
   if (clean(url.pathname) !== clean(location.pathname)) { return false; }
   var here = new URLSearchParams(location.search);
+  if ((here.get('crox-page') || '') !== (url.searchParams.get('crox-page') || '')) { return false; }
   var ok = true;
   url.searchParams.forEach(function (value, key) { if (here.get(key) !== value) { ok = false; } });
   return ok;
@@ -2733,9 +2734,11 @@ function croxApercuOp(lot, op, undo) {
   try { undo.push(CROX_APERCU_ACTIONS[op.action](el, op, lot.id)); return true; } catch (_error) { return false; }
 }
 // Sélecteur d une règle ramené aux éléments qu elle vise (états et pseudo-éléments retirés : « .btn:hover::after » → « .btn »).
+// « :empty » est un état aussi : la zone vide d une page nouvelle est remplie une fois posée (fausse alerte sur le vrai Scutum,
+// 03/12, comme « :focus-visible » coupé en « :focus » + « -visible »). Les noms longs d abord.
 function croxApercuBase(selector) {
-  return String(selector).replace(/::?(before|after|placeholder|marker|selection|first-line|first-letter|backdrop)\b/g, '')
-    .replace(/:(hover|focus|focus-visible|focus-within|active|visited|checked|disabled)\b/g, '').trim() || '*';
+  return String(selector).replace(/::?(before|after|placeholder|marker|selection|first-line|first-letter|backdrop)(?![\w-])/g, '')
+    .replace(/:(focus-visible|focus-within|hover|focus|active|visited|checked|disabled|empty)(?![\w-])/g, '').trim() || '*';
 }
 function croxApercuRules(style) {
   var out = [];

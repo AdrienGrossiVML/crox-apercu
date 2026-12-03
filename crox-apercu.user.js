@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CROX Aperçu
 // @namespace    https://adriengrossivml.github.io/crox-apercu/
-// @version      1.0.1
+// @version      1.0.2
 // @description  Voir sur le vrai site les changements validés par l'UX dans CROX : un bouton dans la page du développeur pose tout, sur toutes les pages, même après un rechargement. Rien n'est envoyé nulle part ; seul ton navigateur change.
 // @author       CROX (VML Paris)
 // @match        *://*/*
@@ -2772,7 +2772,9 @@ function croxApercuCheckCss(entries) {
     croxApercuRules(entry.style).filter(croxApercuMissing).forEach(function (sel) { if (entry.manque.indexOf(sel) === -1) { entry.manque.push(sel); } });
   });
 }
-function croxApercuLots() { return (CROX_APERCU.data.lots || []).filter(function (lot) { return croxApercuMatches(lot.route); }); }
+// Un lot « partout » (zone commune : menu, en-tête, pied) se pose sur toutes les pages (vrai Scutum, 03/12 : le méga-menu
+// « tout le site » ne changeait que sur l accueil).
+function croxApercuLots() { return (CROX_APERCU.data.lots || []).filter(function (lot) { return lot.partout === true || croxApercuMatches(lot.route); }); }
 function croxApercuPoser() {
   if (CROX_APERCU.posed.length) { return; }
   CROX_APERCU.posed = croxApercuLots().map(croxApercuPoseLot);
